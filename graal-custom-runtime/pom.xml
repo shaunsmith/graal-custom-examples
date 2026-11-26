@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.oracle.graal</groupId>
+  <artifactId>graal-custom-runtime</artifactId>
+  <version>1.0-SNAPSHOT</version>
+  <packaging>jar</packaging>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.source>25</maven.compiler.source>
+    <maven.compiler.target>25</maven.compiler.target>
+    <native.maven.plugin.version>1.1.14</native.maven.plugin.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.12.2</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <sourceDirectory>${project.basedir}/src</sourceDirectory>
+    <resources>
+      <resource>
+        <directory>${project.basedir}/src/main/resources</directory>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.1</version>
+        <configuration>
+          <source>${maven.compiler.source}</source>
+          <target>${maven.compiler.target}</target>
+          <includes>
+            <include>com/example/GraalLauncher.java</include>
+          </includes>
+          <compilerArgs>
+            <arg>--add-exports=jdk.compiler/com.sun.tools.javac.launcher=ALL-UNNAMED</arg>
+            <arg>--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>com.example.GraalLauncher</mainClass>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.3</version>
+        <configuration>
+          <skipTests>true</skipTests>
+          <systemPropertyVariables>
+            <project.basedir>${project.basedir}</project.basedir>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <id>native</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.graalvm.buildtools</groupId>
+            <artifactId>native-maven-plugin</artifactId>
+            <version>${native.maven.plugin.version}</version>
+            <extensions>true</extensions>
+            <configuration>
+              <imageName>graal</imageName>
+              <mainClass>com.example.GraalLauncher</mainClass>
+              <fallback>false</fallback>
+              <buildArgs>
+                <buildArg>--add-modules=jdk.compiler</buildArg>
+                <buildArg>--add-exports=jdk.compiler/com.sun.tools.javac.launcher=ALL-UNNAMED</buildArg>
+                <buildArg>--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED</buildArg>
+                <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
+                <buildArg>-H:+RuntimeClassLoading</buildArg>
+                <buildArg>-H:+GraalJITCompileAtRuntime</buildArg>
+                <buildArg>-H:Preserve=module=java.base</buildArg>
+                <buildArg>-H:-InterpreterTraceSupport</buildArg>
+                <buildArg>-H:+AllowJRTFileSystem</buildArg>
+                <buildArg>-H:-ParseRuntimeOptions</buildArg>
+                <buildArg>--initialize-at-run-time=jdk.internal.loader.ClassLoaders,com.sun.tools.javac.file.Locations</buildArg>
+                <buildArg>--initialize-at-build-time=com.sun.tools.doclint,'com.sun.tools.javac.parser.Tokens$TokenKind','com.sun.tools.javac.parser.Tokens$Token$Tag'</buildArg>
+              </buildArgs>
+            </configuration>
+            <executions>
+              <execution>
+                <id>build-native</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>compile-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-antrun-plugin</artifactId>
+            <version>3.1.0</version>
+            <executions>
+              <execution>
+                <id>cleanup-and-verify-native</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>run</goal>
+                </goals>
+                <configuration>
+                  <target>
+                    <!--
+                      Native Image's other JDK dylibs are available in JAVA_HOME/lib and can be
+                      found using DYLD_LIBRARY_PATH. Keep the generated libjava/libjvm shims,
+                      which forward native calls into graal. Comment out this cleanup block
+                      to retain the other .dylib files beside the executable.
+                    -->
+                    <delete>
+                      <fileset dir="${project.build.directory}">
+                        <include name="*.dylib"/>
+                        <include name="*.so"/>
+                        <exclude name="libjava.dylib"/>
+                        <exclude name="libjvm.dylib"/>
+                        <exclude name="libjava.so"/>
+                        <exclude name="libjvm.so"/>
+                      </fileset>
+                    </delete>
+                  </target>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <version>3.5.3</version>
+            <executions>
+              <execution>
+                <id>launcher-tests</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>test</goal>
+                </goals>
+                <configuration>
+                  <skipTests>false</skipTests>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

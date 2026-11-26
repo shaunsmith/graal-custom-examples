@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.oracle.graal</groupId>
+  <artifactId>graal-mn</artifactId>
+  <version>1.0-SNAPSHOT</version>
+  <name>graal-mn</name>
+  <packaging>jar</packaging>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.source>25</maven.compiler.source>
+    <maven.compiler.target>25</maven.compiler.target>
+    <!-- Use a released Micronaut Platform available from Maven Central. -->
+    <micronaut.platform.version>5.2.8</micronaut.platform.version>
+    <native.maven.plugin.version>1.1.14</native.maven.plugin.version>
+    <micronaut.core.version>5.2.25</micronaut.core.version>
+    <micronaut.serialization.version>3.2.6</micronaut.serialization.version>
+    <mn.hello.jar>${project.basedir}/../examples/mn-hello/target/original-hello-0.1.jar</mn.hello.jar>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.micronaut.platform</groupId>
+        <artifactId>micronaut-platform</artifactId>
+        <version>${micronaut.platform.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <!--
+    These are runtime dependencies of examples/mn-hello. They are build inputs
+    to Native Image, not jars required beside the generated executable.
+  -->
+  <dependencies>
+    <dependency>
+      <groupId>io.micronaut</groupId>
+      <artifactId>micronaut-http-server-netty</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.micronaut.serde</groupId>
+      <artifactId>micronaut-serde-jackson</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.12.2</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- External-module fixture only: this must stay out of the native runtime class path. -->
+    <dependency>
+      <groupId>io.micronaut</groupId>
+      <artifactId>micronaut-retry</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.8.1</version>
+        <executions>
+          <execution>
+            <id>external-test-module</id>
+            <phase>process-test-resources</phase>
+            <goals><goal>copy-dependencies</goal></goals>
+            <configuration>
+              <includeGroupIds>io.micronaut</includeGroupIds>
+              <includeArtifactIds>micronaut-retry</includeArtifactIds>
+              <includeScope>test</includeScope>
+              <stripVersion>true</stripVersion>
+              <outputDirectory>${project.build.directory}/test-libs</outputDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.14.1</version>
+        <configuration>
+          <source>${maven.compiler.source}</source>
+          <target>${maven.compiler.target}</target>
+        </configuration>
+        <executions>
+          <execution>
+            <id>default-testCompile</id>
+            <configuration>
+              <annotationProcessorPaths>
+                <path>
+                  <groupId>io.micronaut</groupId>
+                  <artifactId>micronaut-inject-java</artifactId>
+                  <version>${micronaut.core.version}</version>
+                </path>
+                <path>
+                  <groupId>io.micronaut.serde</groupId>
+                  <artifactId>micronaut-serde-processor</artifactId>
+                  <version>${micronaut.serialization.version}</version>
+                </path>
+              </annotationProcessorPaths>
+              <compilerArgs>
+                <arg>-Amicronaut.processing.group=runtime.probe</arg>
+                <arg>-Amicronaut.processing.module=runtime-probe</arg>
+              </compilerArgs>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>com.example.GraalMnLauncher</mainClass>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.3</version>
+        <configuration>
+          <skipTests>true</skipTests>
+          <systemPropertyVariables>
+            <project.basedir>${project.basedir}</project.basedir>
+            <mn.hello.jar>${mn.hello.jar}</mn.hello.jar>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <id>native</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.graalvm.buildtools</groupId>
+            <artifactId>native-maven-plugin</artifactId>
+            <version>${native.maven.plugin.version}</version>
+            <extensions>true</extensions>
+            <configuration>
+              <imageName>graal-mn</imageName>
+              <mainClass>com.example.GraalMnLauncher</mainClass>
+              <fallback>false</fallback>
+              <buildArgs>
+                <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
+                <buildArg>-H:+RuntimeClassLoading</buildArg>
+                <!-- Allow boot/platform classes to be read from the runtime GraalVM JDK. -->
+                <buildArg>-H:+AllowJRTFileSystem</buildArg>
+                <buildArg>-H:+GraalJITCompileAtRuntime</buildArg>
+                <buildArg>-H:-ParseRuntimeOptions</buildArg>
+                <buildArg>-H:Preserve=module=java.base,package=io.micronaut.*,package=io.netty.*,package=reactor.*,package=org.slf4j.*,package=jakarta.*,package=tools.jackson.*,package=com.fasterxml.jackson.*,package=org.reactivestreams.*,package=org.jspecify.*</buildArg>
+                <buildArg>-H:Preserve=package=com.example</buildArg>
+                <buildArg>-H:IncludeResources=META-INF/micronaut/.*|META-INF/micronaut-configuration-schemas/.*|META-INF/services/.*|micronaut-version.properties</buildArg>
+                <!-- Use runtime service discovery, including application jars loaded after image generation. -->
+                <buildArg>--exclude-config</buildArg>
+                <buildArg>.*[/\\]micronaut-core-[^/\\]*\.jar</buildArg>
+                <buildArg>^/META-INF/native-image/io\.micronaut/micronaut-core/native-image\.properties$</buildArg>
+                <buildArg>--initialize-at-run-time=io.micronaut,io.netty</buildArg>
+                <!-- Retain the initialization defaults from the excluded core configuration. -->
+                <buildArg>--initialize-at-build-time=io.micronaut.core.io,io.micronaut.core.optim,io.micronaut.core.util,io.micronaut.core.bind,io.micronaut.core.convert,io.micronaut.core.type,io.micronaut.core.annotation,io.micronaut.core.reflect.ReflectionUtils</buildArg>
+                <buildArg>--initialize-at-build-time=io.micronaut.core.convert.ConversionContext,io.micronaut.core.convert.ImmutableArgumentConversionContext,io.micronaut.core.annotation.AnnotationValue,io.micronaut.core.annotation.AnnotationValueResolver</buildArg>
+                <buildArg>--initialize-at-run-time=io.micronaut.core.io.socket.SocketUtils,io.micronaut.core.util.KotlinUtils,io.micronaut.core.type.RuntimeTypeInformation$LazyTypeInfo</buildArg>
+                <!-- Start with an empty discovery cache for each application's class path. -->
+                <buildArg>--initialize-at-run-time=io.micronaut.core.io.service.MicronautMetaServiceLoaderUtils</buildArg>
+                <buildArg>--initialize-at-run-time=jdk.internal.loader.ClassLoaders</buildArg>
+                <buildArg>--enable-http</buildArg>
+                <buildArg>--enable-https</buildArg>
+              </buildArgs>
+            </configuration>
+            <executions>
+              <execution>
+                <id>build-native</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>compile-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-antrun-plugin</artifactId>
+            <version>3.1.0</version>
+            <executions>
+              <execution>
+                <id>cleanup-native-libraries</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>run</goal>
+                </goals>
+                <configuration>
+                  <target>
+                    <!--
+                      Native Image's other JDK dylibs are available in JAVA_HOME/lib and can be
+                      found using DYLD_LIBRARY_PATH. Keep the generated libjava/libjvm shims,
+                      which forward native calls into graal. Comment out this cleanup block
+                      to retain the other .dylib files beside the executable.
+                    -->
+                    <delete>
+                      <fileset dir="${project.build.directory}">
+                        <include name="*.dylib"/>
+                        <include name="*.so"/>
+                        <exclude name="libjava.dylib"/>
+                        <exclude name="libjvm.dylib"/>
+                        <exclude name="libjava.so"/>
+                        <exclude name="libjvm.so"/>
+                      </fileset>
+                    </delete>
+                    <delete file="${project.build.directory}/mn-hello"/>
+                  </target>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <version>3.5.3</version>
+            <executions>
+              <execution>
+                <id>runtime-tests</id>
+                <phase>package</phase>
+                <goals><goal>test</goal></goals>
+                <configuration><skipTests>false</skipTests></configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>
