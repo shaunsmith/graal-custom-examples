@@ -17,6 +17,8 @@
     <!-- Use a released Micronaut Platform available from Maven Central. -->
     <micronaut.platform.version>5.2.8</micronaut.platform.version>
     <native.maven.plugin.version>1.1.14</native.maven.plugin.version>
+    <graal-mn.optimization>-Os</graal-mn.optimization>
+    <graal-mn.runtime-jit>-H:+GraalJITCompileAtRuntime</graal-mn.runtime-jit>
     <micronaut.core.version>5.2.25</micronaut.core.version>
     <micronaut.serialization.version>3.2.6</micronaut.serialization.version>
     <mn.hello.jar>${project.basedir}/../examples/mn-hello/target/original-hello-0.1.jar</mn.hello.jar>
@@ -161,11 +163,12 @@
               <mainClass>com.example.GraalMnLauncher</mainClass>
               <fallback>false</fallback>
               <buildArgs>
+                <buildArg>${graal-mn.optimization}</buildArg>
                 <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
                 <buildArg>-H:+RuntimeClassLoading</buildArg>
                 <!-- Allow boot/platform classes to be read from the runtime GraalVM JDK. -->
                 <buildArg>-H:+AllowJRTFileSystem</buildArg>
-                <buildArg>-H:+GraalJITCompileAtRuntime</buildArg>
+                <buildArg>${graal-mn.runtime-jit}</buildArg>
                 <buildArg>-H:-ParseRuntimeOptions</buildArg>
                 <buildArg>-H:Preserve=module=java.base,package=io.micronaut.*,package=io.netty.*,package=reactor.*,package=org.slf4j.*,package=jakarta.*,package=tools.jackson.*,package=com.fasterxml.jackson.*,package=org.reactivestreams.*,package=org.jspecify.*</buildArg>
                 <buildArg>-H:Preserve=package=com.example</buildArg>

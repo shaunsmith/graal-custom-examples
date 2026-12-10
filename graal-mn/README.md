@@ -77,9 +77,47 @@ mvn -f ../examples/mn-hello/pom.xml clean package
 mvn -Pnative clean package
 ```
 
-The executable is `target/graal-mn`. The Micronaut and Netty dependencies are
-Native Image inputs and are compiled into the executable; they are not needed
-as separate runtime JARs.
+The executable is `target/graal-mn`. The build optimizes for size with `-Os`
+and enables Ristretto by default. Micronaut and Netty are compiled into the
+executable. Ristretto can compile application bytecode loaded at runtime.
+
+To run dynamically loaded bytecode in the interpreter, disable Ristretto at
+build time. Use `-Dgraal-mn.optimization=-O3` to change the ahead-of-time
+optimization level.
+
+```sh
+mvn -Pnative -Dgraal-mn.runtime-jit=-H:-GraalJITCompileAtRuntime clean package
+```
+
+## Build a jlink image with the Hello app
+
+With GraalVM 25i (25.6), Maven, and `curl` available, run this from the
+repository root:
+
+```sh
+./graal-mn/build-jlink-image.sh
+```
+
+The script builds the Hello application and the Native Image runtime, asks
+`jdeps` which JDK modules the app and runtime dependencies use, and links those
+modules with `jlink`. It places the original application JAR and the
+`graal-mn` executable in `graal-mn/target/jlink-image/runtime`, alongside the
+linked JDK module image used for JRT class loading. The packaged image keeps
+the Native Image library shims and omits the HotSpot launcher, VM, and compiler.
+The linked module image supplies JDK class files for code loaded at runtime.
+Some of those classes are also compiled into the native executable.
+`java.base` remains in every jlink image, as required by the Java module system.
+
+The build script starts the app from that packaged folder and checks
+`GET /hello/` returns `Hello from Micronaut`. To choose a different port,
+set `MN_JLINK_PORT`. After building the app and native runtime once, set
+`MN_JLINK_SKIP_BUILD=1` to recreate the jlink image and repeat the HTTP check
+without rebuilding those artifacts. The generated launcher can also be run
+directly:
+
+```sh
+graal-mn/target/jlink-image/runtime/bin/run-hello --micronaut.server.port=18080
+```
 
 The native build runs JUnit 5 tests against the executable. These check the
 example JAR and its banner, plus an independent application with its own entry

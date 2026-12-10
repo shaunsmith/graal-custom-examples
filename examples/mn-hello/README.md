@@ -112,6 +112,29 @@ curl --noproxy '*' http://127.0.0.1:18080/hello/
 
 Expected response: `Hello from Micronaut`.
 
+## Build a jlink image for the fat JAR
+
+From this directory, set `JAVA_HOME` to the same GraalVM 25.6 JDK used for
+the [graal-mn image](../../graal-mn/README.md#build-a-jlink-image-with-the-hello-app).
+Then build and run the image.
+
+```sh
+./build-jlink-image.sh
+target/jlink-image/runtime/bin/run-hello --micronaut.server.port=18080
+```
+
+The script builds the fat JAR, finds its JDK module dependencies with `jdeps`,
+and packages it with the linked JVM. The launcher uses the image's own
+`bin/java` and `app/hello.jar`.
+
+After building both images, compare their full directory sizes in KiB. Both
+directories include the app. Both use `--compress=zip-0` to keep JDK module
+resources uncompressed for startup.
+
+```sh
+du -sk target/jlink-image/runtime ../../graal-mn/target/jlink-image/runtime
+```
+
 ## Verify all three runtimes
 
 After building both peer native runtimes, run:

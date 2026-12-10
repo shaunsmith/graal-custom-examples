@@ -9,6 +9,7 @@ requirements, build commands, and examples.
 | [graal-mn](graal-mn/README.md) | A class/JAR launcher with Micronaut, Netty, and serialization libraries compiled into `target/graal-mn`. Applications can supply compatible additional modules. |
 | [graal-custom-runtime](graal-custom-runtime/README.md) | The general `target/graal` launcher for compiled classes, executable JARs, and Java source. Includes javac, the bytecode interpreter, and runtime JIT compilation. |
 | [examples](examples/README.md) | Shared Java programs and the Micronaut Hello REST application, runnable on the Micronaut runtime, general runtime, or standard JVM. |
+| [benchmark](benchmark/README.md) | Repeatable builds and benchmarks for Micronaut Hello on Temurin and `graal-mn`. |
 
 ## Build the runtimes and Micronaut example
 
@@ -35,3 +36,15 @@ and use the same GraalVM JDK for building and running.
 
 See [examples/README.md](examples/README.md) for instructions on running the
 Java programs and Micronaut application.
+
+## Benchmark Micronaut Hello
+
+The benchmarks compare a jlink image running the fat JAR on Temurin with
+`graal-mn` images running the thin JAR. The native variants use `-Os` with
+Ristretto on or off, and `-O3` with Ristretto on.
+
+- Follow the [benchmark build and run instructions](benchmark/README.md).
+- See the [image size and startup results](benchmark/benchmark-results.md).
+- See the [Linux resource results](benchmark/resource-results.md) for median
+  RSS, USS, PSS, and CPU. This benchmark requires Linux and sends one HTTP
+  request per second per process for five minutes.
